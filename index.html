@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Football 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#101820;font-family:system-ui;color:white}
+#hud{position:fixed;top:12px;left:12px;z-index:2;background:#071b19cc;padding:10px 14px;border-radius:12px}
+#help{position:fixed;top:12px;right:12px;z-index:2;background:#071b19cc;padding:9px 12px;border-radius:12px;font-size:13px}
+#controls{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 20px;z-index:3;pointer-events:none}
+.pad{display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:52px 52px;gap:5px;pointer-events:auto}
+button{border:1px solid #ffffff55;background:#092d2acc;color:white;border-radius:14px;font-size:20px;touch-action:none}
+.pad button:nth-child(1){grid-column:2}.pad button:nth-child(2){grid-column:1;grid-row:2}.pad button:nth-child(3){grid-column:2;grid-row:2}.pad button:nth-child(4){grid-column:3;grid-row:2}
+#kick{width:78px;height:78px;border-radius:50%;background:#d97706;font-weight:700;pointer-events:auto}
+</style>
+</head>
+<body>
+<div id="hud">⚽ Football 3D <span id="score">| গোল: ০</span></div>
+<div id="help">WASD / Arrow keys · Kick: Space<br>মোবাইলে নিচের বাটন ব্যবহার করো</div>
+<div id="controls">
+ <div class="pad"><button data-move="up">▲</button><button data-move="left">◀</button><button data-move="down">▼</button><button data-move="right">▶</button></div>
+ <button id="kick">KICK</button>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x87ceeb);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,200);
+camera.position.set(0,10,16);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x315b36,2));
+const sun=new THREE.DirectionalLight(0xffffff,2); sun.position.set(-5,12,8); scene.add(sun);
+const grass=new THREE.Mesh(new THREE.PlaneGeometry(22,34),new THREE.MeshStandardMaterial({color:0x238b45}));grass.rotation.x=-Math.PI/2;scene.add(grass);
+for(let z=-15;z<16;z+=2){const stripe=new THREE.Mesh(new THREE.PlaneGeometry(22,1),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.055}));stripe.rotation.x=-Math.PI/2;stripe.position.set(0,.01,z);scene.add(stripe)}
+function line(x1,z1,x2,z2){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1,.03,z1),new THREE.Vector3(x2,.03,z2)]);scene.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0xffffff})))}
+line(-10,-16,10,-16);line(-10,16,10,16);line(-10,-16,-10,16);line(10,-16,10,16);line(-10,0,10,0);
+const circle=new THREE.Mesh(new THREE.RingGeometry(2.9,3,.04,80),new THREE.MeshBasicMaterial({color:'white',side:THREE.DoubleSide}));circle.rotation.x=-Math.PI/2;circle.position.y=.04;scene.add(circle);
+function goal(z){const m=new THREE.MeshStandardMaterial({color:0xffffff});for(const x of [-3,3]){const p=new THREE.Mesh(new THREE.BoxGeometry(.16,2.2,.16),m);p.position.set(x,1.1,z);scene.add(p)}const bar=new THREE.Mesh(new THREE.BoxGeometry(6,.16,.16),m);bar.position.set(0,2.2,z);scene.add(bar)}
+goal(-16);goal(16);
+const player=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.9,4,8),new THREE.MeshStandardMaterial({color:0x1769d2}));body.position.y=.95;player.add(body);player.position.set(0,0,8);scene.add(player);
+let ball; const fallback=new THREE.Mesh(new THREE.SphereGeometry(.42,24,16),new THREE.MeshStandardMaterial({color:0xffffff}));fallback.position.set(0,.42,5);scene.add(fallback);ball=fallback;
+new GLTFLoader().load('assets/football.gltf',g=>{scene.remove(ball);ball=g.scene;ball.scale.setScalar(.55);ball.position.set(0,.42,5);scene.add(ball)},undefined,()=>console.log('Custom ball not found; using built-in ball.'));
+const held={};let touch={};let velocity=new THREE.Vector3();let goals=0;
+addEventListener('keydown',e=>{held[e.key.toLowerCase()]=true;if(e.code==='Space')kick()});
+addEventListener('keyup',e=>held[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-move]').forEach(b=>{const k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();touch[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>touch[k]=false))});
+document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});
+function kick(){const d=new THREE.Vector3().subVectors(ball.position,player.position);if(d.length()<2.1){d.y=.1;d.normalize();velocity.add(d.multiplyScalar(0.24));}}
+function move(k){return held[k]||touch[k]}
+function animate(){requestAnimationFrame(animate);const speed=.12;let dx=(move('right')||move('d')?1:0)-(move('left')||move('a')?1:0);let dz=(move('down')||move('s')?1:0)-(move('up')||move('w')?1:0);const v=new THREE.Vector3(dx,0,dz);if(v.length())v.normalize().multiplyScalar(speed);player.position.x=THREE.MathUtils.clamp(player.position.x+v.x,-9.4,9.4);player.position.z=THREE.MathUtils.clamp(player.position.z+v.z,-14.5,14.5);
+const dist=ball.position.distanceTo(new THREE.Vector3(player.position.x,.42,player.position.z));if(dist<1.05&&v.length()){velocity.x+=v.x*.035;velocity.z+=v.z*.035}
+ball.position.add(velocity);velocity.multiplyScalar(.985);if(ball.position.y<.42)ball.position.y=.42;ball.position.x=THREE.MathUtils.clamp(ball.position.x,-9.7,9.7);if(Math.abs(ball.position.z)>15.8){if(Math.abs(ball.position.x)<3){goals++;document.querySelector('#score').textContent='| গোল: '+goals;ball.position.set(0,.42,5);velocity.set(0,0,0)}else{ball.position.z=Math.sign(ball.position.z)*15.8;velocity.z*=-.5}}
+camera.position.lerp(new THREE.Vector3(player.position.x,9,player.position.z+11),.05);camera.lookAt(player.position.x,0,player.position.z-2);renderer.render(scene,camera)}
+animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
